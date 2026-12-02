@@ -78,7 +78,7 @@ h1{padding-right:40px}
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const DEF={services:[{id:'s1',name:'Corte',dur:30,price:0,pt:'fijo',on:true},{id:'s2',name:'Barba',dur:30,price:0,pt:'fijo',on:true},{id:'s3',name:'Otro',dur:60,price:0,pt:'consultar',on:true}],week:{0:{on:false,from:'09:00',to:'19:00',b1:'',b2:''},1:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},2:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},3:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},4:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},5:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},6:{on:true,from:'09:00',to:'19:00',b1:'',b2:''}},closures:[],consulta:true};
+const DEF={services:[{id:'s1',name:'Corte',dur:30,price:0,pt:'fijo',on:true},{id:'s2',name:'Barba',dur:30,price:0,pt:'fijo',on:true},{id:'s3',name:'Otro',dur:60,price:0,pt:'consultar',on:true}],week:{0:{on:false,from:'09:00',to:'19:00',b1:'',b2:''},1:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},2:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},3:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},4:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},5:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},6:{on:true,from:'09:00',to:'19:00',b1:'',b2:''}},closures:[],special:[],horizon:45,consulta:true};
 let cfg=JSON.parse(JSON.stringify(DEF));
 const DN=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 const STEP=30;
@@ -93,7 +93,7 @@ const OWNER='tu.app.de.turnos@gmail.com';
 const CFG={apiKey:'AIzaSyC8L0kuqtRrJbNE6KOY8BkzXB9BUhvq6g0',authDomain:'gestion-de-turnos-755f8.firebaseapp.com',projectId:'gestion-de-turnos-755f8',appId:'1:955811393083:web:aeebf35a69882f70cf761e'};
 // =====================================================================================
 let seen=null,alertMsg='';
-let selD=[],cw={a1:'09:00',c1:'19:00',a2:'',c2:''};
+let selD=[],cw={a1:'09:00',c1:'19:00',a2:'',c2:''},sw={date:'',a1:'09:00',c1:'19:00',a2:'',c2:''};
 let cfgOk=false,cancelMsg='';
 let FB=null,auth=null,unsubB=null,db=null,uid=null,admin=false,ready=false,tab='res',slots={},books=[],msg='',done=null,busy=false;
 let st={s:null,date:null,time:null,nm:'',ph:'',ob:''};
@@ -103,12 +103,12 @@ const key=(d,m)=>d+'_'+hm(m).replace(':','');
 const mins=t=>+t.slice(0,2)*60+ +t.slice(3,5);
 const fdate=d=>{const[y,m,x]=d.split('-');return new Date(+y,+m-1,+x).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})};
 const closed=d=>(cfg.closures||[]).some(c=>d>=c.from&&d<=c.to);
-function sch(d){const w=cfg.week[new Date(d+'T12:00:00').getDay()];return(!w||!w.on||closed(d)||mins(w.to)<=mins(w.from))?null:w}
+function sch(d){const sp=(cfg.special||[]).find(x=>x.date===d);if(sp)return(!sp.on||mins(sp.to)<=mins(sp.from))?null:sp;const w=cfg.week[new Date(d+'T12:00:00').getDay()];return(!w||!w.on||closed(d)||mins(w.to)<=mins(w.from))?null:w}
 const brk=(w,m)=>{const b1=w.b1?mins(w.b1):0,b2=w.b2?mins(w.b2):0;return b2>b1&&m<b2&&m+STEP>b1};
 const act=()=>cfg.services.filter(x=>x.on);
 const svc=()=>act().find(x=>x.id===st.s);
 const ptxt=s=>s.pt==='consultar'?'A consultar':s.price>0?(s.pt==='desde'?'Desde ':'')+'$'+s.price.toLocaleString('es-AR'):'';
-function days(){const a=[],d=new Date();for(let i=0;i<90&&a.length<14;i++){const x=iso(new Date(d.getFullYear(),d.getMonth(),d.getDate()+i));if(sch(x))a.push(x)}return a}
+function days(){const a=[],d=new Date();for(let i=0,n=Math.max(1,Math.min(365,+cfg.horizon||45));i<n;i++){const x=iso(new Date(d.getFullYear(),d.getMonth(),d.getDate()+i));if(sch(x))a.push(x)}return a}
 function free(date,m,dur){
   const w=sch(date);if(!w)return false;
   const now=new Date();
@@ -256,7 +256,21 @@ function applyD(on){
   upd(()=>{selD.forEach(d=>{cfg.week[d]=on?{...W}:{...cfg.week[d],on:false}});selD=[]});
 }
 function addClose(){const f=$('#cf').value,t=$('#ct').value||f;if(!f||t<f)return alert('Elegí fechas válidas.');upd(()=>cfg.closures.push({from:f,to:t}))}
-function setT(k,w){const [h,m]=w.querySelectorAll('select');cw[k]=h.value?h.value+':'+m.value:''}
+function addSpecial(open){
+  if(!sw.date)return alert('Elegí la fecha del día especial.');
+  if(sw.date<iso(new Date()))return alert('Esa fecha ya pasó. Elegí una fecha de hoy en adelante.');
+  const two=!!(sw.a2||sw.c2);
+  if(open){
+    if(!sw.a1||!sw.c1||mins(sw.c1)<=mins(sw.a1))return alert('En el primer horario, el cierre tiene que ser después de la apertura.');
+    if(two&&(!sw.a2||!sw.c2||mins(sw.c2)<=mins(sw.a2)))return alert('Revisá el segundo horario: completá apertura y cierre, y el cierre tiene que ser después de la apertura.');
+    if(two&&mins(sw.a2)<mins(sw.c1))return alert('El segundo horario tiene que abrir después de que cierra el primero.');
+  }
+  const e=!open?{date:sw.date,on:false,from:'09:00',to:'19:00',b1:'',b2:''}:two?{date:sw.date,on:true,from:sw.a1,b1:sw.c1,b2:sw.a2,to:sw.c2}:{date:sw.date,on:true,from:sw.a1,to:sw.c1,b1:'',b2:''};
+  upd(()=>{cfg.special=(cfg.special||[]).filter(x=>x.date!==sw.date).concat(e).sort((a,b)=>a.date.localeCompare(b.date));sw.date=''});
+}
+function editSpecial(d){const e=(cfg.special||[]).find(x=>x.date===d);if(!e)return;sw={date:d,a1:e.from,c1:e.b1&&e.b2?e.b1:e.to,a2:e.b1&&e.b2?e.b2:'',c2:e.b1&&e.b2?e.to:''};render();window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'})}
+function delSpecial(d){upd(()=>cfg.special=(cfg.special||[]).filter(x=>x.date!==d))}
+function setT(k,w,o){const [h,m]=w.querySelectorAll('select');(o==='sw'?sw:cw)[k]=h.value?h.value+':'+m.value:''}
 function vCfg(){
   const opt=(v,l,c)=>`<option value="${v}" ${v===c?'selected':''}>${l}</option>`;
   let h='<h2>Servicios y precios</h2>';
@@ -267,13 +281,22 @@ function vCfg(){
   <div class="row"><label class="sw"><input type="checkbox" ${s.on?'checked':''} onchange="upd(()=>cfg.services[${i}].on=this.checked)"> Habilitado</label><button class="x" onclick="if(confirm('¿Eliminar este servicio?'))upd(()=>cfg.services.splice(${i},1))">Eliminar</button></div></div>`});
   h+=`<div class="card col"><div class="row"><b>Consulta por WhatsApp</b></div><p class="sm" style="margin:0">Muestra la opción “Consulta” junto a los servicios y lleva al cliente a tu WhatsApp.</p><div class="row"><label class="sw"><input type="checkbox" ${cfg.consulta?'checked':''} onchange="upd(()=>cfg.consulta=this.checked)"> Habilitado</label></div></div>`;
   h+=`<button class="go" onclick="upd(()=>cfg.services.push({id:'s'+Date.now().toString(36),name:'Nuevo servicio',dur:30,price:0,pt:'fijo',on:true}))">Agregar servicio</button><h2>Días y horarios de trabajo</h2>`;
-  const O=[1,2,3,4,5,6,0],tf=(k,l)=>{const v=cw[k]||'',H=v.slice(0,2),M=v.slice(3,5)||'00',o=(x,c)=>`<option value="${x}" ${x===c?'selected':''}>${x||'--'}</option>`,hs=(k==='a2'||k==='c2'?['']:[]).concat(Array.from({length:24},(_,i)=>String(i).padStart(2,'0')));return `<label>${l}<span class="row" style="flex-wrap:nowrap;gap:6px"><select aria-label="Hora" onchange="setT('${k}',this.parentNode)">${hs.map(x=>o(x,H)).join('')}</select><select aria-label="Minutos" onchange="setT('${k}',this.parentNode)">${['00','30'].map(x=>o(x,M)).join('')}</select></span></label>`};
+  const O=[1,2,3,4,5,6,0],tf=(k,l,tg)=>{const v=(tg==='sw'?sw:cw)[k]||'',H=v.slice(0,2),M=v.slice(3,5)||'00',o=(x,c)=>`<option value="${x}" ${x===c?'selected':''}>${x||'--'}</option>`,hs=(k==='a2'||k==='c2'?['']:[]).concat(Array.from({length:24},(_,i)=>String(i).padStart(2,'0')));return `<label>${l}<span class="row" style="flex-wrap:nowrap;gap:6px"><select aria-label="Hora" onchange="setT('${k}',this.parentNode,'${tg||''}')">${hs.map(x=>o(x,H)).join('')}</select><select aria-label="Minutos" onchange="setT('${k}',this.parentNode,'${tg||''}')">${['00','30'].map(x=>o(x,M)).join('')}</select></span></label>`};
   h+=`<p class="sm">1. Tildá los días (o usá un atajo). 2. Elegí el horario. 3. Tocá “Aplicar”.</p><div class="chips">${O.map(d=>`<button class="chip ${selD.includes(d)?'on':''}" onclick="togD(${d})">${DN[d]}<small>${cfg.week[d].on?'Abierto':'Cerrado'}</small></button>`).join('')}</div>
   <div class="chips" style="margin-top:8px"><button class="x" onclick="rangeD(1,5)">Lun a Vie</button><button class="x" onclick="rangeD(1,6)">Lun a Sáb</button><button class="x" onclick="rangeD(2,6)">Mar a Sáb</button></div>
   <div class="card col" style="margin-top:12px"><b>Primer horario</b><div class="row">${tf('a1','Apertura')}${tf('c1','Cierre')}</div><b style="margin-top:6px">Segundo horario (opcional)</b><div class="row">${tf('a2','Apertura')}${tf('c2','Cierre')}</div>
   <div class="row"><button class="go" style="margin:0" onclick="applyD(true)">Aplicar a los días tildados</button><button class="x" onclick="applyD(false)">Cerrar los días tildados</button></div></div>
   <h3 class="day">Horarios actuales</h3>`;
   O.forEach(d=>{const w=cfg.week[d];h+=`<div class="card"><b>${DN[d]}</b><span class="sm">${w.on?(w.b1&&w.b2?w.from+' a '+w.b1+' y '+w.b2+' a '+w.to:w.from+' a '+w.to):'Cerrado'}</span></div>`});
+  const tdy=iso(new Date());
+  h+=`<h2>Días especiales con horario propio</h2><p class="sm">Elegí una fecha puntual (por ejemplo 24/12, 25/12 o 31/12) y definí sus horarios. Solo cambia ese día: los demás siguen con su horario normal. Si la fecha cae en un cierre o feriado cargado arriba, este horario tiene prioridad. Los turnos ya reservados no se cancelan solos.</p>
+  <div class="card col"><label>Fecha<input type="date" id="sd" min="${tdy}" value="${esc(sw.date)}" onchange="sw.date=this.value"></label><b>Primer horario</b><div class="row">${tf('a1','Apertura','sw')}${tf('c1','Cierre','sw')}</div><b style="margin-top:6px">Segundo horario (opcional)</b><div class="row">${tf('a2','Apertura','sw')}${tf('c2','Cierre','sw')}</div>
+  <div class="row"><button class="go" style="margin:0" onclick="addSpecial(true)">Guardar horario de ese día</button><button class="x" onclick="addSpecial(false)">Cerrar ese día</button></div></div>`;
+  (cfg.special||[]).filter(x=>x.date>=tdy).forEach(x=>{
+    const [y,m,dd]=x.date.split('-'),f=new Date(+y,+m-1,+dd).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    h+=`<div class="card"><div><b style="text-transform:capitalize">${esc(f)}</b><span class="sm">${x.on?(x.b1&&x.b2?x.from+' a '+x.b1+' y '+x.b2+' a '+x.to:x.from+' a '+x.to):'Cerrado'}</span></div><div class="row" style="flex:none"><button class="x" style="color:var(--ink)" onclick="editSpecial('${x.date}')">Editar</button><button class="x" onclick="delSpecial('${x.date}')">Quitar</button></div></div>`;
+  });
+  h+=`<div class="card col" style="margin-top:12px"><b>Cuántos días mostrar a los clientes</b><p class="sm" style="margin:0">Cantidad de días hacia adelante (contando desde hoy) en los que se puede reservar. Los días cerrados no aparecen. Por ejemplo, 30 muestra un mes y 60 muestra dos meses.</p><div class="row"><label>Días<input type="number" min="1" max="365" inputmode="numeric" value="${cfg.horizon||45}" onchange="upd(()=>cfg.horizon=Math.max(1,Math.min(365,Math.round(+this.value)||45)))"></label></div></div>`;
   h+=`<h2>Cierres, vacaciones y feriados</h2><p class="sm">Para cerrar una semana, elegí del lunes al sábado. Los turnos ya reservados en esas fechas no se cancelan solos.</p><div class="row"><label>Desde<input type="date" id="cf"></label><label>Hasta<input type="date" id="ct"></label></div><button class="go" onclick="addClose()">Cerrar esas fechas</button>`;
   cfg.closures.forEach((c,i)=>{h+=`<div class="card"><span>${esc(fdate(c.from))}${c.to!==c.from?' al '+esc(fdate(c.to)):''}</span><button class="x" onclick="upd(()=>cfg.closures.splice(${i},1))">Quitar</button></div>`});
   return h;
@@ -300,7 +323,7 @@ function render(){
     FB={...S,...T};
     const app=A.initializeApp(CFG);db=S.getFirestore(app);auth=T.getAuth(app);
     FB.onSnapshot(FB.query(FB.collection(db,'slots'),FB.where('d','>=',iso(new Date()))),q=>{slots={};q.docs.forEach(d=>slots[d.id]=1);render()},()=>{});
-    FB.onSnapshot(FB.doc(db,'config','main'),sn=>{if(sn.exists()){const c=sn.data()||{};cfg={services:c.services||DEF.services,week:c.week||DEF.week,closures:c.closures||[],consulta:c.consulta!==false}}cfgOk=true;render()},()=>{cfgOk=true;render()});
+    FB.onSnapshot(FB.doc(db,'config','main'),sn=>{if(sn.exists()){const c=sn.data()||{};cfg={services:c.services||DEF.services,week:c.week||DEF.week,closures:c.closures||[],special:c.special||[],horizon:Math.max(1,Math.min(365,+c.horizon||45)),consulta:c.consulta!==false}}cfgOk=true;render()},()=>{cfgOk=true;render()});
     setTimeout(()=>{if(!cfgOk){cfgOk=true;render()}},5000);
     FB.onAuthStateChanged(auth,u=>{
       if(!u){FB.signInAnonymously(auth).catch(()=>{})}
