@@ -10,6 +10,8 @@
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1526;--surf:#162036;--ink:#eef2fb;--mut:#9fb0cf;--line:#2b3b5c;--acc:#a7b0c0;--red:#ff5468;--blue:#78a8f5;--on:#0d1526;--soft:#1d2a47;--bad:#ff8a80;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0d1526;--surf:#162036;--ink:#eef2fb;--mut:#9fb0cf;--line:#2b3b5c;--acc:#a7b0c0;--red:#ff5468;--blue:#78a8f5;--on:#0d1526;--soft:#1d2a47;--bad:#ff8a80;color-scheme:dark}
 *,*::before,*::after{box-sizing:inherit}
+details>*{box-sizing:border-box}
+details::details-content{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:400 16px/1.5 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100%}
 .pole{height:12px;background:repeating-linear-gradient(-45deg,var(--red) 0 12px,#fff 12px 24px,var(--blue) 24px 36px,#fff 36px 48px)}
@@ -49,10 +51,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .ok .pole{margin-bottom:20px}
 .ok h2{justify-content:center;margin-top:0;font-size:28px;font-stretch:85%}
 .note{background:var(--soft);border-radius:10px;padding:14px;color:var(--mut)}
+.hist{margin-top:28px}.acc{margin-top:10px}.hist summary{cursor:pointer;font:700 19px Archivo,system-ui,sans-serif;padding:12px 14px;min-height:44px;background:var(--surf);border:2px solid var(--line);border-radius:12px}.hist[open] summary{margin-bottom:8px}
 .day{text-transform:capitalize;font-size:17px;margin:24px 0 4px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
 .alert{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--acc);color:var(--on);border-radius:10px;padding:12px 14px;margin:12px 0;font-weight:600}
 .alert button{border:2px solid var(--on);background:none;color:var(--on);border-radius:8px;padding:4px 10px;font:600 14px Archivo,system-ui,sans-serif;cursor:pointer}
-.col{flex-direction:column;align-items:stretch}
+.col{flex-direction:column;align-items:stretch;flex-wrap:nowrap}.col>*{min-width:0}
+input[type=date]{min-width:0;max-width:100%}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row input,.row label{flex:1 1 120px}
 .row input,select{margin:0;width:auto;background:var(--surf);color:var(--ink);border:2px solid var(--line);border-radius:10px;padding:8px 10px;font:400 16px Archivo,system-ui,sans-serif;min-height:44px}
@@ -96,7 +100,7 @@ let seen=null,alertMsg='';
 let selD=[],cw={a1:'09:00',c1:'19:00',a2:'',c2:''},sw={date:'',a1:'09:00',c1:'19:00',a2:'',c2:''};
 let cfgOk=false,cancelMsg='';
 let FB=null,auth=null,unsubB=null,db=null,uid=null,admin=false,ready=false,tab='res',slots={},books=[],msg='',done=null,busy=false;
-let st={s:null,date:null,time:null,nm:'',ph:'',ob:''};
+let st={s:null,date:null,time:null,nm:'',ph:'',ob:''},histOpen=false,cfgOpen={};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const key=(d,m)=>d+'_'+hm(m).replace(':','');
@@ -234,27 +238,26 @@ function waNum(p){let d=String(p).replace(/\D/g,'');if(d.startsWith('54'))return
 function waLink(b){const t=new Date();t.setDate(t.getDate()+1);const dia=b.date===iso(new Date())?'hoy':b.date===iso(t)?'mañana':'el '+fdate(b.date);return 'https://wa.me/'+waNum(b.phone)+'?text='+encodeURIComponent('Hola '+b.name+'! Te recordamos tu turno de '+b.service+' '+dia+' a las '+b.time+' hs. ¡Te esperamos! Si no podés venir, avisanos por acá.')}
 function vAdm(){
   const today=iso(new Date()),L=books.filter(b=>b.date>=today).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
-  if(!L.length)return '<p class="note">No hay turnos próximos. Cuando alguien reserve, va a aparecer acá. Para cargar uno vos, usá la pestaña “Reservar”.</p>';
-  let h='<p class="sm">Tocá “Recordar” y se abre WhatsApp con el mensaje listo para enviar.</p>',cur='';
+  let h=L.length?'<p class="sm">Tocá “Recordar” y se abre WhatsApp con el mensaje listo para enviar.</p>':'<p class="note">No hay turnos próximos. Cuando alguien reserve, va a aparecer acá. Para cargar uno vos, usá la pestaña “Reservar”.</p>',cur='';
   L.forEach(b=>{
     if(b.date!==cur){cur=b.date;h+=`<h3 class="day">${esc(fdate(b.date))}${b.date===today?' (hoy)':''}</h3>`}
     h+=`<div class="card"><div><b>${esc(b.time)} ${esc(b.name)}</b><span class="sm">${esc(b.service)}, ${b.dur} min, <a href="tel:${esc(b.phone)}" style="color:var(--blue)">${esc(b.phone)}</a></span>${b.obs?`<span class="sm" style="display:block">Obs.: ${esc(b.obs)}</span>`:''}</div><div class="row" style="flex:none"><a class="wa" href="${waLink(b)}" target="_blank" rel="noopener">Recordar</a><button class="x" onclick="cancel('${esc(b.id)}')">Cancelar</button></div></div>`;
   });
-  return h;
+  return h+vHist();
+}
+function vHist(){
+  const t=new Date(),today=iso(t),from=iso(new Date(t.getFullYear(),t.getMonth()-2,t.getDate()));
+  const L=books.filter(b=>b.date<today&&b.date>=from).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  let h=`<details class="hist"${histOpen?' open':''} ontoggle="histOpen=this.open"><summary>Historial de turnos (${L.length})</summary><p class="sm">Turnos de los últimos 2 meses, del más reciente al más antiguo.</p>`,cur='';
+  if(!L.length)h+='<p class="note">Todavía no hay turnos en el historial.</p>';
+  L.forEach(b=>{
+    if(b.date!==cur){cur=b.date;h+=`<h3 class="day">${esc(fdate(b.date))}</h3>`}
+    h+=`<div class="card"><div><b>${esc(b.time)} ${esc(b.name)}</b><span class="sm">${esc(b.service)}, ${b.dur} min, <a href="tel:${esc(b.phone)}" style="color:var(--blue)">${esc(b.phone)}</a></span>${b.obs?`<span class="sm" style="display:block">Obs.: ${esc(b.obs)}</span>`:''}</div></div>`;
+  });
+  return h+'</details>';
 }
 function save(){FB.setDoc(FB.doc(db,'config','main'),cfg).catch(()=>alert('No se pudo guardar.'))}
 function upd(f){f();save();render()}
-function togD(d){selD=selD.includes(d)?selD.filter(x=>x!==d):[...selD,d];render()}
-function rangeD(a,b){selD=[];for(let d=a;;d=(d+1)%7){selD.push(d);if(d===b)break}render()}
-function applyD(on){
-  if(!selD.length)return alert('Tildá al menos un día.');
-  const two=!!(cw.a2||cw.c2);
-  if(on&&(!cw.a1||!cw.c1||mins(cw.c1)<=mins(cw.a1)))return alert('En el primer horario, el cierre tiene que ser después de la apertura.');
-  if(on&&two&&(!cw.a2||!cw.c2||mins(cw.c2)<=mins(cw.a2)))return alert('Revisá el segundo horario: completá apertura y cierre, y el cierre tiene que ser después de la apertura.');
-  if(on&&two&&mins(cw.a2)<mins(cw.c1))return alert('El segundo horario tiene que abrir después de que cierra el primero.');
-  const W=two?{on:true,from:cw.a1,b1:cw.c1,b2:cw.a2,to:cw.c2}:{on:true,from:cw.a1,to:cw.c1,b1:'',b2:''};
-  upd(()=>{selD.forEach(d=>{cfg.week[d]=on?{...W}:{...cfg.week[d],on:false}});selD=[]});
-}
 function addClose(){const f=$('#cf').value,t=$('#ct').value||f;if(!f||t<f)return alert('Elegí fechas válidas.');upd(()=>cfg.closures.push({from:f,to:t}))}
 function addSpecial(open){
   if(!sw.date)return alert('Elegí la fecha del día especial.');
@@ -268,8 +271,19 @@ function addSpecial(open){
   const e=!open?{date:sw.date,on:false,from:'09:00',to:'19:00',b1:'',b2:''}:two?{date:sw.date,on:true,from:sw.a1,b1:sw.c1,b2:sw.a2,to:sw.c2}:{date:sw.date,on:true,from:sw.a1,to:sw.c1,b1:'',b2:''};
   upd(()=>{cfg.special=(cfg.special||[]).filter(x=>x.date!==sw.date).concat(e).sort((a,b)=>a.date.localeCompare(b.date));sw.date=''});
 }
-function editSpecial(d){const e=(cfg.special||[]).find(x=>x.date===d);if(!e)return;sw={date:d,a1:e.from,c1:e.b1&&e.b2?e.b1:e.to,a2:e.b1&&e.b2?e.b2:'',c2:e.b1&&e.b2?e.to:''};render();window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'})}
+function editSpecial(d){const e=(cfg.special||[]).find(x=>x.date===d);if(!e)return;cfgOpen.special=true;sw={date:d,a1:e.from,c1:e.b1&&e.b2?e.b1:e.to,a2:e.b1&&e.b2?e.b2:'',c2:e.b1&&e.b2?e.to:''};render();const e2=$('#sd');if(e2)e2.scrollIntoView({block:'center',behavior:'smooth'})}
 function delSpecial(d){upd(()=>cfg.special=(cfg.special||[]).filter(x=>x.date!==d))}
+function togD(d){selD=selD.includes(d)?selD.filter(x=>x!==d):[...selD,d];render()}
+function rangeD(a,b){selD=[];for(let d=a;;d=(d+1)%7){selD.push(d);if(d===b)break}render()}
+function applyD(on){
+  if(!selD.length)return alert('Tildá al menos un día.');
+  const two=!!(cw.a2||cw.c2);
+  if(on&&(!cw.a1||!cw.c1||mins(cw.c1)<=mins(cw.a1)))return alert('En el primer horario, el cierre tiene que ser después de la apertura.');
+  if(on&&two&&(!cw.a2||!cw.c2||mins(cw.c2)<=mins(cw.a2)))return alert('Revisá el segundo horario: completá apertura y cierre, y el cierre tiene que ser después de la apertura.');
+  if(on&&two&&mins(cw.a2)<mins(cw.c1))return alert('El segundo horario tiene que abrir después de que cierra el primero.');
+  const W=two?{on:true,from:cw.a1,b1:cw.c1,b2:cw.a2,to:cw.c2}:{on:true,from:cw.a1,to:cw.c1,b1:'',b2:''};
+  upd(()=>{selD.forEach(d=>{cfg.week[d]=on?{...W}:{...cfg.week[d],on:false}});selD=[]});
+}
 function setT(k,w,o){const [h,m]=w.querySelectorAll('select');(o==='sw'?sw:cw)[k]=h.value?h.value+':'+m.value:''}
 function vCfg(){
   const opt=(v,l,c)=>`<option value="${v}" ${v===c?'selected':''}>${l}</option>`;
@@ -280,26 +294,35 @@ function vCfg(){
   <input type="number" min="0" inputmode="numeric" aria-label="Precio" placeholder="Precio $" value="${s.price||''}" onchange="upd(()=>cfg.services[${i}].price=Math.max(0,+this.value||0))"></div>
   <div class="row"><label class="sw"><input type="checkbox" ${s.on?'checked':''} onchange="upd(()=>cfg.services[${i}].on=this.checked)"> Habilitado</label><button class="x" onclick="if(confirm('¿Eliminar este servicio?'))upd(()=>cfg.services.splice(${i},1))">Eliminar</button></div></div>`});
   h+=`<div class="card col"><div class="row"><b>Consulta por WhatsApp</b></div><p class="sm" style="margin:0">Muestra la opción “Consulta” junto a los servicios y lleva al cliente a tu WhatsApp.</p><div class="row"><label class="sw"><input type="checkbox" ${cfg.consulta?'checked':''} onchange="upd(()=>cfg.consulta=this.checked)"> Habilitado</label></div></div>`;
-  h+=`<button class="go" onclick="upd(()=>cfg.services.push({id:'s'+Date.now().toString(36),name:'Nuevo servicio',dur:30,price:0,pt:'fijo',on:true}))">Agregar servicio</button><h2>Días y horarios de trabajo</h2>`;
+  h+=`<button class="go" onclick="upd(()=>cfg.services.push({id:'s'+Date.now().toString(36),name:'Nuevo servicio',dur:30,price:0,pt:'fijo',on:true}))">Agregar servicio</button>`;const P={serv:h};h='<h2>Días y horarios de trabajo</h2>';
   const O=[1,2,3,4,5,6,0],tf=(k,l,tg)=>{const v=(tg==='sw'?sw:cw)[k]||'',H=v.slice(0,2),M=v.slice(3,5)||'00',o=(x,c)=>`<option value="${x}" ${x===c?'selected':''}>${x||'--'}</option>`,hs=(k==='a2'||k==='c2'?['']:[]).concat(Array.from({length:24},(_,i)=>String(i).padStart(2,'0')));return `<label>${l}<span class="row" style="flex-wrap:nowrap;gap:6px"><select aria-label="Hora" onchange="setT('${k}',this.parentNode,'${tg||''}')">${hs.map(x=>o(x,H)).join('')}</select><select aria-label="Minutos" onchange="setT('${k}',this.parentNode,'${tg||''}')">${['00','30'].map(x=>o(x,M)).join('')}</select></span></label>`};
-  h+=`<p class="sm">1. Tildá los días (o usá un atajo). 2. Elegí el horario. 3. Tocá “Aplicar”.</p><div class="chips">${O.map(d=>`<button class="chip ${selD.includes(d)?'on':''}" onclick="togD(${d})">${DN[d]}<small>${cfg.week[d].on?'Abierto':'Cerrado'}</small></button>`).join('')}</div>
+  h+=`<h3 class="day" style="text-transform:none">Horarios actuales</h3>`;
+  O.forEach(d=>{const w=cfg.week[d];h+=`<div class="card"><b>${DN[d]}</b><span class="sm">${w.on?(w.b1&&w.b2?w.from+' a '+w.b1+' y '+w.b2+' a '+w.to:w.from+' a '+w.to):'Cerrado'}</span></div>`});
+  h+=`<h3 class="day" style="text-transform:none">Modificar horarios</h3><p class="sm">1. Tildá los días (o usá un atajo). 2. Elegí el horario. 3. Tocá “Aplicar”.</p><div class="chips">${O.map(d=>`<button class="chip ${selD.includes(d)?'on':''}" onclick="togD(${d})">${DN[d]}<small>${cfg.week[d].on?'Abierto':'Cerrado'}</small></button>`).join('')}</div>
   <div class="chips" style="margin-top:8px"><button class="x" onclick="rangeD(1,5)">Lun a Vie</button><button class="x" onclick="rangeD(1,6)">Lun a Sáb</button><button class="x" onclick="rangeD(2,6)">Mar a Sáb</button></div>
   <div class="card col" style="margin-top:12px"><b>Primer horario</b><div class="row">${tf('a1','Apertura')}${tf('c1','Cierre')}</div><b style="margin-top:6px">Segundo horario (opcional)</b><div class="row">${tf('a2','Apertura')}${tf('c2','Cierre')}</div>
-  <div class="row"><button class="go" style="margin:0" onclick="applyD(true)">Aplicar a los días tildados</button><button class="x" onclick="applyD(false)">Cerrar los días tildados</button></div></div>
-  <h3 class="day">Horarios actuales</h3>`;
-  O.forEach(d=>{const w=cfg.week[d];h+=`<div class="card"><b>${DN[d]}</b><span class="sm">${w.on?(w.b1&&w.b2?w.from+' a '+w.b1+' y '+w.b2+' a '+w.to:w.from+' a '+w.to):'Cerrado'}</span></div>`});
+  <div class="row"><button class="go" style="margin:0" onclick="applyD(true)">Aplicar a los días tildados</button><button class="x" onclick="applyD(false)">Cerrar los días tildados</button></div></div>`;
+  P.week=h;h='';
   const tdy=iso(new Date());
-  h+=`<h2>Días especiales con horario propio</h2><p class="sm">Elegí una fecha puntual (por ejemplo 24/12, 25/12 o 31/12) y definí sus horarios. Solo cambia ese día: los demás siguen con su horario normal. Si la fecha cae en un cierre o feriado cargado arriba, este horario tiene prioridad. Los turnos ya reservados no se cancelan solos.</p>
-  <div class="card col"><label>Fecha<input type="date" id="sd" min="${tdy}" value="${esc(sw.date)}" onchange="sw.date=this.value"></label><b>Primer horario</b><div class="row">${tf('a1','Apertura','sw')}${tf('c1','Cierre','sw')}</div><b style="margin-top:6px">Segundo horario (opcional)</b><div class="row">${tf('a2','Apertura','sw')}${tf('c2','Cierre','sw')}</div>
-  <div class="row"><button class="go" style="margin:0" onclick="addSpecial(true)">Guardar horario de ese día</button><button class="x" onclick="addSpecial(false)">Cerrar ese día</button></div></div>`;
-  (cfg.special||[]).filter(x=>x.date>=tdy).forEach(x=>{
+  h+=`<h2>Días especiales con horario propio</h2><p class="sm">Para una fecha puntual (por ejemplo 24/12, 25/12 o 31/12) podés definir horarios propios. Solo cambia ese día: los demás siguen con su horario normal. Si la fecha cae en un cierre o feriado cargado, este horario tiene prioridad. Los turnos ya reservados no se cancelan solos.</p><h3 class="day" style="text-transform:none">Días especiales cargados</h3>`;
+  const SL=(cfg.special||[]).filter(x=>x.date>=tdy);
+  if(!SL.length)h+='<p class="note">Todavía no hay días especiales cargados.</p>';
+  SL.forEach(x=>{
     const [y,m,dd]=x.date.split('-'),f=new Date(+y,+m-1,+dd).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     h+=`<div class="card"><div><b style="text-transform:capitalize">${esc(f)}</b><span class="sm">${x.on?(x.b1&&x.b2?x.from+' a '+x.b1+' y '+x.b2+' a '+x.to:x.from+' a '+x.to):'Cerrado'}</span></div><div class="row" style="flex:none"><button class="x" style="color:var(--ink)" onclick="editSpecial('${x.date}')">Editar</button><button class="x" onclick="delSpecial('${x.date}')">Quitar</button></div></div>`;
   });
-  h+=`<div class="card col" style="margin-top:12px"><b>Cuántos días mostrar a los clientes</b><p class="sm" style="margin:0">Cantidad de días hacia adelante (contando desde hoy) en los que se puede reservar. Los días cerrados no aparecen. Por ejemplo, 30 muestra un mes y 60 muestra dos meses.</p><div class="row"><label>Días<input type="number" min="1" max="365" inputmode="numeric" value="${cfg.horizon||45}" onchange="upd(()=>cfg.horizon=Math.max(1,Math.min(365,Math.round(+this.value)||45)))"></label></div></div>`;
+  h+=`<h3 class="day" style="text-transform:none">Agregar o modificar un día especial</h3>
+  <div class="card col"><label>Fecha<input type="date" id="sd" min="${tdy}" value="${esc(sw.date)}" onchange="sw.date=this.value"></label><b>Primer horario</b><div class="row">${tf('a1','Apertura','sw')}${tf('c1','Cierre','sw')}</div><b style="margin-top:6px">Segundo horario (opcional)</b><div class="row">${tf('a2','Apertura','sw')}${tf('c2','Cierre','sw')}</div>
+  <div class="row"><button class="go" style="margin:0" onclick="addSpecial(true)">Guardar horario de ese día</button><button class="x" onclick="addSpecial(false)">Cerrar ese día</button></div></div>`;
+  P.special=h;h='';
+  h+=`<h2>Días a mostrar</h2><div class="card col"><b>Cuántos días mostrar a los clientes</b><p class="sm" style="margin:0">Cantidad de días hacia adelante (contando desde hoy) en los que se puede reservar. Los días cerrados no aparecen. Por ejemplo, 30 muestra un mes y 60 muestra dos meses.</p><div class="row"><label>Días<input type="number" min="1" max="365" inputmode="numeric" value="${cfg.horizon||45}" onchange="upd(()=>cfg.horizon=Math.max(1,Math.min(365,Math.round(+this.value)||45)))"></label></div></div>`;
+  P.view=h;h='';
   h+=`<h2>Cierres, vacaciones y feriados</h2><p class="sm">Para cerrar una semana, elegí del lunes al sábado. Los turnos ya reservados en esas fechas no se cancelan solos.</p><div class="row"><label>Desde<input type="date" id="cf"></label><label>Hasta<input type="date" id="ct"></label></div><button class="go" onclick="addClose()">Cerrar esas fechas</button>`;
   cfg.closures.forEach((c,i)=>{h+=`<div class="card"><span>${esc(fdate(c.from))}${c.to!==c.from?' al '+esc(fdate(c.to)):''}</span><button class="x" onclick="upd(()=>cfg.closures.splice(${i},1))">Quitar</button></div>`});
-  return h;
+  P.close=h;
+  const nS=(cfg.special||[]).filter(x=>x.date>=tdy).length,nC=cfg.closures.length;
+  const T=[['serv','Servicios'],['week','Horario semanal'],['special','Días especiales'+(nS?' ('+nS+')':'')],['view','Días a mostrar'],['close','Vacaciones y feriados'+(nC?' ('+nC+')':'')]];
+  return T.map(([k,l])=>`<details class="hist acc"${cfgOpen[k]?' open':''} ontoggle="cfgOpen['${k}']=this.open"><summary>${l}</summary>${P[k].replace(/^<h2>[^<]*<\/h2>/,'')}</details>`).join('');
 }
 function vLogin(){return `<h2>Acceso del dueño</h2><label>Email<input id="em" type="email" autocomplete="username"></label><label>Contraseña<input id="pw" type="password" autocomplete="current-password"></label><p class="err">${esc(msg)}</p><button class="go" onclick="login()">Ingresar</button><button class="x" style="margin-top:10px" onclick="setTab('res')">Volver</button>`}
 async function login(){const e=$('#em').value.trim(),p=$('#pw').value;try{await FB.signInWithEmailAndPassword(auth,e,p);tab='res';msg=''}catch(x){msg='Email o contraseña incorrectos.'}render()}
