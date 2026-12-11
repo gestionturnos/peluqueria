@@ -69,6 +69,7 @@ h1{padding-right:40px}
 .own:hover,.own:focus-visible{opacity:1}
 .own svg{width:20px;height:20px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.credit{position:fixed;left:0;right:0;bottom:0;z-index:50;text-align:center;font-size:13px;color:var(--mut);background:var(--bg);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(46px + env(safe-area-inset-bottom,0px))}
 </style>
 </head>
 <body>
@@ -78,6 +79,7 @@ h1{padding-right:40px}
 <h1>Reservá tu turno</h1><p class="lead">Elegí servicio, día y horario. Te lleva un minuto.</p><nav id="nav" hidden></nav>
 <main id="main"><p class="sm">Cargando…</p></main>
 <p id="foot" style="text-align:center;margin-top:40px"></p>
+<div class="credit">Creado por Iriarte F.</div>
 </div>
 <script>
 const $=s=>document.querySelector(s);
