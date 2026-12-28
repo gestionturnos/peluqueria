@@ -52,6 +52,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .ok h2{justify-content:center;margin-top:0;font-size:28px;font-stretch:85%}
 .note{background:var(--soft);border-radius:10px;padding:14px;color:var(--mut)}
 .hist{margin-top:28px}.acc{margin-top:10px}.hist summary{cursor:pointer;font:700 19px Archivo,system-ui,sans-serif;padding:12px 14px;min-height:44px;background:var(--surf);border:2px solid var(--line);border-radius:12px}.hist[open] summary{margin-bottom:8px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 8px;align-items:start}.duo>b{font-size:14px;margin-top:6px}
+.duo .card{flex-direction:column;align-items:stretch;padding:10px;overflow-wrap:anywhere}
+.card.st{border:2px dashed var(--acc)}.tag{display:block;color:var(--acc);font-size:13px;font-weight:700}
+.add{width:100%;min-height:44px;margin:8px 0;background:none;border:2px dashed var(--line);border-radius:12px;color:var(--mut);font:600 14px Archivo,system-ui,sans-serif;cursor:pointer}
 .day{text-transform:capitalize;font-size:17px;margin:24px 0 4px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
 .alert{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--acc);color:var(--on);border-radius:10px;padding:12px 14px;margin:12px 0;font-weight:600}
 .alert button{border:2px solid var(--on);background:none;color:var(--on);border-radius:8px;padding:4px 10px;font:600 14px Archivo,system-ui,sans-serif;cursor:pointer}
@@ -84,7 +88,7 @@ h1{padding-right:40px}
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const DEF={services:[{id:'s1',name:'Corte',dur:30,price:0,pt:'fijo',on:true},{id:'s2',name:'Barba',dur:30,price:0,pt:'fijo',on:true},{id:'s3',name:'Otro',dur:60,price:0,pt:'consultar',on:true}],week:{0:{on:false,from:'09:00',to:'19:00',b1:'',b2:''},1:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},2:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},3:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},4:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},5:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},6:{on:true,from:'09:00',to:'19:00',b1:'',b2:''}},closures:[],special:[],horizon:45,consulta:true};
+const DEF={services:[{id:'s1',name:'Corte',dur:30,price:0,pt:'fijo',on:true},{id:'s2',name:'Barba',dur:30,price:0,pt:'fijo',on:true},{id:'s3',name:'Otro',dur:60,price:0,pt:'consultar',on:true}],week:{0:{on:false,from:'09:00',to:'19:00',b1:'',b2:''},1:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},2:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},3:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},4:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},5:{on:true,from:'09:00',to:'19:00',b1:'',b2:''},6:{on:true,from:'09:00',to:'19:00',b1:'',b2:''}},closures:[],special:[],horizon:45,consulta:true,interval:30,sobre:false};
 let cfg=JSON.parse(JSON.stringify(DEF));
 const DN=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 const STEP=30;
@@ -111,12 +115,18 @@ const fdate=d=>{const[y,m,x]=d.split('-');return new Date(+y,+m-1,+x).toLocaleDa
 const closed=d=>(cfg.closures||[]).some(c=>d>=c.from&&d<=c.to);
 function sch(d){const sp=(cfg.special||[]).find(x=>x.date===d);if(sp)return(!sp.on||mins(sp.to)<=mins(sp.from))?null:sp;const w=cfg.week[new Date(d+'T12:00:00').getDay()];return(!w||!w.on||closed(d)||mins(w.to)<=mins(w.from))?null:w}
 const brk=(w,m)=>{const b1=w.b1?mins(w.b1):0,b2=w.b2?mins(w.b2):0;return b2>b1&&m<b2&&m+STEP>b1};
+// inicios de turno: cada media hora, o solo horas en punto
+function starts(w){if(!w)return[];const a=[],z=mins(w.to),two=w.b1&&w.b2&&mins(w.b2)>mins(w.b1),n=cfg.interval===60?60:STEP;
+  for(const[x,y]of two?[[mins(w.from),mins(w.b1)],[mins(w.b2),z]]:[[mins(w.from),z]])for(let m=Math.ceil(x/n)*n;m<y;m+=n)a.push(m);return a}
+const sobreOn=()=>cfg.sobre;
+// horarios para sobreturno: cada media hora, en punto o y media
+function between(d){const w=sch(d);if(!w)return[];const a=[];for(let m=mins(w.from);m<mins(w.to);m+=STEP)if(!brk(w,m))a.push(m);return a}
 const act=()=>cfg.services.filter(x=>x.on);
 const svc=()=>act().find(x=>x.id===st.s);
 const ptxt=s=>s.pt==='consultar'?'A consultar':s.price>0?(s.pt==='desde'?'Desde ':'')+'$'+s.price.toLocaleString('es-AR'):'';
 function days(){const a=[],d=new Date();for(let i=0,n=Math.max(1,Math.min(365,+cfg.horizon||45));i<n;i++){const x=iso(new Date(d.getFullYear(),d.getMonth(),d.getDate()+i));if(sch(x))a.push(x)}return a}
 function free(date,m,dur){
-  const w=sch(date);if(!w)return false;
+  const w=sch(date);if(!w||!starts(w).includes(m))return false;
   const now=new Date();
   if(date===iso(now)&&m<=now.getHours()*60+now.getMinutes())return false;
   const a=mins(w.from),z=mins(w.to),b1=w.b1?mins(w.b1):0,b2=w.b2?mins(w.b2):0;
@@ -147,10 +157,13 @@ async function cancel(id){
   const b=books.find(x=>x.id===id);if(!b||!confirm('¿Cancelar el turno de '+b.name+'?'))return;
   try{
     const bt=FB.writeBatch(db);
-    for(let t=mins(b.time);t<mins(b.time)+b.dur;t+=STEP)bt.delete(FB.doc(db,'slots',key(b.date,t)));
+    if(!b.sobre||b.slot)for(let t=mins(b.time);t<mins(b.time)+(b.sobre?STEP:b.dur);t+=STEP)bt.delete(FB.doc(db,'slots',key(b.date,t)));
     bt.delete(FB.doc(db,'bookings',id));
     await bt.commit();
-  }catch(e){alert('No se pudo cancelar. Probá de nuevo.')}
+  }catch(e){return alert('No se pudo cancelar. Probá de nuevo.')}
+  if(!b.sobre)for(const o of books.filter(o=>o.sobre&&!o.slot&&o.date===b.date&&mins(o.time)>=mins(b.time)&&mins(o.time)<mins(b.time)+b.dur)){
+    try{const bt=FB.writeBatch(db);bt.set(FB.doc(db,'slots',key(o.date,mins(o.time))),{b:o.id,d:o.date,u:auth.currentUser.uid});bt.set(FB.doc(db,'bookings',o.id),{...o,slot:true});await bt.commit()}catch(e){console.error('sobreturno',e)}
+  }
 }
 async function cancelDone(){
   const b=done;if(!b||!b.uid||!confirm('¿Cancelar este turno?\n'+b.service+', '+fdate(b.date)+', '+b.time+' hs'))return;
@@ -224,7 +237,7 @@ function vRes(){
     if(st.time!==null)h+=sel('time',st.time,hm(st.time),'');
     else{
       h+=`<div class="grid">`;
-      const sc=sch(st.date);for(let m=sc?mins(sc.from):0;sc&&m<mins(sc.to);m+=STEP)if(!brk(sc,m))h+=`<button class="chip" ${free(st.date,m,dur)?'':'disabled'} onclick="pick('time',${m})">${hm(m)}</button>`;
+      const sc=sch(st.date);for(const m of starts(sc))h+=`<button class="chip" ${free(st.date,m,dur)?'':'disabled'} onclick="pick('time',${m})">${hm(m)}</button>`;
       h+=`</div>`;
     }
   }
@@ -238,14 +251,57 @@ function vRes(){
 }
 function waNum(p){let d=String(p).replace(/\D/g,'');if(d.startsWith('54'))return d;d=d.replace(/^0+/,'');return d.length===10?'549'+d:'54'+d}
 function waLink(b){const t=new Date();t.setDate(t.getDate()+1);const dia=b.date===iso(new Date())?'hoy':b.date===iso(t)?'mañana':'el '+fdate(b.date);return 'https://wa.me/'+waNum(b.phone)+'?text='+encodeURIComponent('Hola '+b.name+'! Te recordamos tu turno de '+b.service+' '+dia+' a las '+b.time+' hs. ¡Te esperamos! Si no podés venir, avisanos por acá.')}
+let sf=null;
+function openSobre(date,time){const d=date||days()[0]||iso(new Date());sf={date:d,time:time??'',nm:'',ph:'',s:'',err:'',busy:false};render();const f=$('#sform');if(f)f.scrollIntoView({block:'start'})}
+async function saveSobre(){
+  const f=sf;if(!f||f.busy)return;
+  const sv=act().find(x=>x.id===f.s)||act()[0],nm=f.nm.trim(),m=+f.time;
+  const fail=t=>{f.err=t;f.busy=false;render()};
+  if(f.time===''||!between(f.date).includes(m))return fail('Elegí el horario del sobreturno.');
+  if(!nm)return fail('Escribí el nombre del cliente.');
+  if(books.some(b=>b.sobre&&b.date===f.date&&b.time===hm(m)))return fail('Ya hay un sobreturno en ese horario.');
+  f.busy=true;f.err='';render();
+  const uid=auth.currentUser.uid,id='b'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),libre=!slots[key(f.date,m)];
+  const b={id,name:nm,phone:f.ph,service:sv?sv.name:'Sobreturno',date:f.date,time:hm(m),dur:STEP,at:Date.now(),uid,sobre:true,slot:libre};
+  try{
+    const bt=FB.writeBatch(db);
+    if(libre)bt.set(FB.doc(db,'slots',key(f.date,m)),{b:id,d:f.date,u:uid});
+    bt.set(FB.doc(db,'bookings',id),b);
+    await bt.commit();sf=null;render();
+  }catch(e){console.error('sobreturno',e);fail('No se pudo guardar el sobreturno.'+(e&&e.code?' ['+e.code+']':''))}
+}
+function vSobre(){
+  if(!sf)return sobreOn()?'<button class="go" onclick="openSobre()">Agregar sobreturno</button>':'';
+  const T=between(sf.date),o=(v,l,c)=>`<option value="${esc(v)}" ${String(v)===String(c)?'selected':''}>${esc(l)}</option>`;
+  return `<div class="card col st" id="sform"><b>Nuevo sobreturno</b>
+  <div class="row"><label>Fecha<input type="date" min="${iso(new Date())}" value="${sf.date}" onchange="sf.date=this.value;sf.time='';render()"></label>
+  <label>Horario<select onchange="sf.time=this.value">${o('','Elegir',sf.time)}${T.map(m=>o(m,hm(m),sf.time)).join('')}</select></label></div>
+  ${T.length?'':'<p class="sm">Ese día está cerrado o no tiene horarios disponibles.</p>'}
+  <label>Nombre<input value="${esc(sf.nm)}" oninput="sf.nm=this.value"></label>
+  <label>Teléfono (opcional)<input type="tel" inputmode="numeric" maxlength="15" value="${esc(sf.ph)}" oninput="this.value=this.value.replace(/[^0-9]/g,'');sf.ph=this.value"></label>
+  <label>Servicio<select onchange="sf.s=this.value">${act().map(s=>o(s.id,s.name,sf.s)).join('')}</select></label>
+  <p class="err">${esc(sf.err)}</p><div class="row"><button class="go" style="margin:0" ${sf.busy?'disabled':''} onclick="saveSobre()">Guardar sobreturno</button><button class="x" onclick="sf=null;render()">Cerrar</button></div></div>`;
+}
+const tel=b=>b.phone?`, <a href="tel:${esc(b.phone)}" style="color:var(--blue)">${esc(b.phone)}</a>`:'';
+function acard(b){return `<div class="card${b.sobre?' st':''}"><div>${b.sobre?'<span class="tag">Sobreturno (cargado por vos)</span>':''}<b>${esc(b.time)} ${esc(b.name)}</b><span class="sm">${esc(b.service)}${b.sobre?'':', '+b.dur+' min'}${tel(b)}</span>${b.obs?`<span class="sm" style="display:block">Obs.: ${esc(b.obs)}</span>`:''}</div><div class="row" style="flex:none">${b.phone?`<a class="wa" href="${waLink(b)}" target="_blank" rel="noopener">Recordar</a>`:''}<button class="x" onclick="cancel('${esc(b.id)}')">Cancelar</button></div></div>`}
+function dayHtml(d,L){
+  if(!sobreOn()&&!L.some(b=>b.sobre))return L.map(acard).join('');
+  let h='<div class="duo"><b>Turnos</b><b>Sobreturnos</b>';
+  const hour=b=>cfg.interval===60?b.time.slice(0,2):b.time;
+  [...new Set(L.map(hour))].forEach(k=>{
+    const n=L.filter(b=>!b.sobre&&hour(b)===k),x=L.filter(b=>b.sobre&&hour(b)===k);
+    const add=sobreOn()?between(d).filter(m=>hm(m).startsWith(k)&&!x.some(b=>b.time===hm(m))):[];
+    h+=`<div>${n.map(acard).join('')}</div><div>${x.map(acard).join('')}${add.map(m=>`<button class="add" onclick="openSobre('${d}',${m})">Agregar ${hm(m)}</button>`).join('')}</div>`;
+  });
+  return h+'</div>';
+}
 function vAdm(){
   const today=iso(new Date()),L=books.filter(b=>b.date>=today).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   let h=L.length?'<p class="sm">Tocá “Recordar” y se abre WhatsApp con el mensaje listo para enviar.</p>':'<p class="note">No hay turnos próximos. Cuando alguien reserve, va a aparecer acá. Para cargar uno vos, usá la pestaña “Reservar”.</p>',cur='';
-  L.forEach(b=>{
-    if(b.date!==cur){cur=b.date;h+=`<h3 class="day">${esc(fdate(b.date))}${b.date===today?' (hoy)':''}</h3>`}
-    h+=`<div class="card"><div><b>${esc(b.time)} ${esc(b.name)}</b><span class="sm">${esc(b.service)}, ${b.dur} min, <a href="tel:${esc(b.phone)}" style="color:var(--blue)">${esc(b.phone)}</a></span>${b.obs?`<span class="sm" style="display:block">Obs.: ${esc(b.obs)}</span>`:''}</div><div class="row" style="flex:none"><a class="wa" href="${waLink(b)}" target="_blank" rel="noopener">Recordar</a><button class="x" onclick="cancel('${esc(b.id)}')">Cancelar</button></div></div>`;
+  [...new Set(L.map(b=>b.date))].forEach(d=>{
+    h+=`<h3 class="day">${esc(fdate(d))}${d===today?' (hoy)':''}</h3>`+dayHtml(d,L.filter(b=>b.date===d));
   });
-  return h+vHist();
+  return vSobre()+h+vHist();
 }
 function vHist(){
   const t=new Date(),today=iso(t),from=iso(new Date(t.getFullYear(),t.getMonth()-2,t.getDate()));
@@ -254,7 +310,7 @@ function vHist(){
   if(!L.length)h+='<p class="note">Todavía no hay turnos en el historial.</p>';
   L.forEach(b=>{
     if(b.date!==cur){cur=b.date;h+=`<h3 class="day">${esc(fdate(b.date))}</h3>`}
-    h+=`<div class="card"><div><b>${esc(b.time)} ${esc(b.name)}</b><span class="sm">${esc(b.service)}, ${b.dur} min, <a href="tel:${esc(b.phone)}" style="color:var(--blue)">${esc(b.phone)}</a></span>${b.obs?`<span class="sm" style="display:block">Obs.: ${esc(b.obs)}</span>`:''}</div></div>`;
+    h+=`<div class="card"><div><b>${esc(b.time)} ${esc(b.name)}</b><span class="sm">${b.sobre?'Sobreturno, ':''}${esc(b.service)}, ${b.dur} min${tel(b)}</span>${b.obs?`<span class="sm" style="display:block">Obs.: ${esc(b.obs)}</span>`:''}</div></div>`;
   });
   return h+'</details>';
 }
@@ -296,7 +352,10 @@ function vCfg(){
   <input type="number" min="0" inputmode="numeric" aria-label="Precio" placeholder="Precio $" value="${s.price||''}" onchange="upd(()=>cfg.services[${i}].price=Math.max(0,+this.value||0))"></div>
   <div class="row"><label class="sw"><input type="checkbox" ${s.on?'checked':''} onchange="upd(()=>cfg.services[${i}].on=this.checked)"> Habilitado</label><button class="x" onclick="if(confirm('¿Eliminar este servicio?'))upd(()=>cfg.services.splice(${i},1))">Eliminar</button></div></div>`});
   h+=`<div class="card col"><div class="row"><b>Consulta por WhatsApp</b></div><p class="sm" style="margin:0">Muestra la opción “Consulta” junto a los servicios y lleva al cliente a tu WhatsApp.</p><div class="row"><label class="sw"><input type="checkbox" ${cfg.consulta?'checked':''} onchange="upd(()=>cfg.consulta=this.checked)"> Habilitado</label></div></div>`;
-  h+=`<button class="go" onclick="upd(()=>cfg.services.push({id:'s'+Date.now().toString(36),name:'Nuevo servicio',dur:30,price:0,pt:'fijo',on:true}))">Agregar servicio</button>`;const P={serv:h};h='<h2>Días y horarios de trabajo</h2>';
+  h+=`<button class="go" onclick="upd(()=>cfg.services.push({id:'s'+Date.now().toString(36),name:'Nuevo servicio',dur:30,price:0,pt:'fijo',on:true}))">Agregar servicio</button>`;const P={serv:h};
+  P.turnos=`<div class="card col"><label>Cada cuánto se dan los turnos<select onchange="upd(()=>cfg.interval=+this.value)">${opt(30,'Cada media hora (9, 9:30, 10…)',cfg.interval)}${opt(60,'De hora en hora (9, 10, 11…)',cfg.interval)}</select></label>
+  <label class="sw"><input type="checkbox" ${cfg.sobre?'checked':''} onchange="upd(()=>cfg.sobre=this.checked)"> Permitir sobreturnos</label><p class="sm" style="margin:0">Solo vos podés cargarlos, desde la Agenda. Tus clientes no los ven.</p><p class="sm" style="margin:0">El cambio no modifica los turnos ya reservados.</p></div>`;
+  h='<h2>Días y horarios de trabajo</h2>';
   const O=[1,2,3,4,5,6,0],tf=(k,l,tg)=>{const v=(tg==='sw'?sw:cw)[k]||'',H=v.slice(0,2),M=v.slice(3,5)||'00',o=(x,c)=>`<option value="${x}" ${x===c?'selected':''}>${x||'--'}</option>`,hs=(k==='a2'||k==='c2'?['']:[]).concat(Array.from({length:24},(_,i)=>String(i).padStart(2,'0')));return `<label>${l}<span class="row" style="flex-wrap:nowrap;gap:6px"><select aria-label="Hora" onchange="setT('${k}',this.parentNode,'${tg||''}')">${hs.map(x=>o(x,H)).join('')}</select><select aria-label="Minutos" onchange="setT('${k}',this.parentNode,'${tg||''}')">${['00','30'].map(x=>o(x,M)).join('')}</select></span></label>`};
   h+=`<h3 class="day" style="text-transform:none">Horarios actuales</h3>`;
   O.forEach(d=>{const w=cfg.week[d];h+=`<div class="card"><b>${DN[d]}</b><span class="sm">${w.on?(w.b1&&w.b2?w.from+' a '+w.b1+' y '+w.b2+' a '+w.to:w.from+' a '+w.to):'Cerrado'}</span></div>`});
@@ -323,7 +382,7 @@ function vCfg(){
   cfg.closures.forEach((c,i)=>{h+=`<div class="card"><span>${esc(fdate(c.from))}${c.to!==c.from?' al '+esc(fdate(c.to)):''}</span><button class="x" onclick="upd(()=>cfg.closures.splice(${i},1))">Quitar</button></div>`});
   P.close=h;
   const nS=(cfg.special||[]).filter(x=>x.date>=tdy).length,nC=cfg.closures.length;
-  const T=[['serv','Servicios'],['week','Horario semanal'],['special','Días especiales'+(nS?' ('+nS+')':'')],['view','Días a mostrar'],['close','Vacaciones y feriados'+(nC?' ('+nC+')':'')]];
+  const T=[['serv','Servicios'],['turnos','Horarios de los turnos'],['week','Horario semanal'],['special','Días especiales'+(nS?' ('+nS+')':'')],['view','Días a mostrar'],['close','Vacaciones y feriados'+(nC?' ('+nC+')':'')]];
   return T.map(([k,l])=>`<details class="hist acc"${cfgOpen[k]?' open':''} ontoggle="cfgOpen['${k}']=this.open"><summary>${l}</summary>${P[k].replace(/^<h2>[^<]*<\/h2>/,'')}</details>`).join('');
 }
 function vLogin(){return `<h2>Acceso del dueño</h2><label>Email<input id="em" type="email" autocomplete="username"></label><label>Contraseña<input id="pw" type="password" autocomplete="current-password"></label><p class="err">${esc(msg)}</p><button class="go" onclick="login()">Ingresar</button><button class="x" style="margin-top:10px" onclick="setTab('res')">Volver</button>`}
@@ -348,7 +407,7 @@ function render(){
     FB={...S,...T};
     const app=A.initializeApp(CFG);db=S.getFirestore(app);auth=T.getAuth(app);
     FB.onSnapshot(FB.query(FB.collection(db,'slots'),FB.where('d','>=',iso(new Date()))),q=>{slots={};q.docs.forEach(d=>slots[d.id]=1);render()},()=>{});
-    FB.onSnapshot(FB.doc(db,'config','main'),sn=>{if(sn.exists()){const c=sn.data()||{};cfg={services:c.services||DEF.services,week:c.week||DEF.week,closures:c.closures||[],special:c.special||[],horizon:Math.max(1,Math.min(365,+c.horizon||45)),consulta:c.consulta!==false}}cfgOk=true;render()},()=>{cfgOk=true;render()});
+    FB.onSnapshot(FB.doc(db,'config','main'),sn=>{if(sn.exists()){const c=sn.data()||{};cfg={services:c.services||DEF.services,week:c.week||DEF.week,closures:c.closures||[],special:c.special||[],horizon:Math.max(1,Math.min(365,+c.horizon||45)),consulta:c.consulta!==false,interval:c.interval===60?60:30,sobre:c.sobre===true}}cfgOk=true;render()},()=>{cfgOk=true;render()});
     setTimeout(()=>{if(!cfgOk){cfgOk=true;render()}},5000);
     FB.onAuthStateChanged(auth,u=>{
       if(!u){FB.signInAnonymously(auth).catch(()=>{})}
@@ -358,7 +417,7 @@ function render(){
         unsubB=FB.onSnapshot(FB.collection(db,'bookings'),q=>{
           books=q.docs.map(d=>d.data());
           const ids=new Set(books.map(b=>b.id));
-          if(seen){const n=books.filter(b=>!seen.has(b.id));if(n.length){alertMsg='Nuevo turno: '+n.map(b=>b.name+', '+b.service+', '+b.date.split('-').reverse().slice(0,2).join('/')+' '+b.time+' hs').join(' | ');try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}}}
+          if(seen){const n=books.filter(b=>!seen.has(b.id)&&!b.sobre);if(n.length){alertMsg='Nuevo turno: '+n.map(b=>b.name+', '+b.service+', '+b.date.split('-').reverse().slice(0,2).join('/')+' '+b.time+' hs').join(' | ');try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}}}
           seen=ids;render()},()=>{});
       }else{books=[];seen=null;alertMsg='';if(tab==='adm'||tab==='cfg')tab='res'}
       render();
